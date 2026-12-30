@@ -24,15 +24,18 @@ import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import android.content.res.Configuration;
 
 import androidx.activity.ComponentActivity;
 import androidx.activity.result.ActivityResultLauncher;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.health.connect.client.HealthConnectClient;
 import androidx.health.connect.client.PermissionController;
 
+import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.Locale;
@@ -53,6 +56,7 @@ public final class MainActivity extends AppCompatActivity {
     private ProgressBar progressBar;
     private TextView progressLabel;
     private TextView logView;
+    private final ArrayDeque<String> logLines = new ArrayDeque<>();
     private LinearLayout testsBody;
     private TextView testsArrow;
     private ActivityResultLauncher<Set<String>> permLauncher;
@@ -402,8 +406,10 @@ public final class MainActivity extends AppCompatActivity {
                 int n = Feeder.writeSpan(this, end - dur, end, speed);
                 appendLog(String.format(Locale.US,
                         "burst-past: %.2f km @ %.1f km/h over %d min -> %d records inserted", km, speed, dur / 60000, n));
+                toast(String.format(Locale.US, "Wrote %.2f km (%d records)", km, n));
             } catch (Exception e) {
                 appendLog("burst-past error: " + e);
+                toast("Write failed: " + e.getMessage());
             }
         }).start());
         testsBody.addView(burstPast);
@@ -422,8 +428,10 @@ public final class MainActivity extends AppCompatActivity {
                 int n = Feeder.writeSpan(this, start, start + dur, speed);
                 appendLog(String.format(Locale.US,
                         "burst-future: %.2f km @ %.1f km/h over %d min -> %d records inserted", km, speed, dur / 60000, n));
+                toast(String.format(Locale.US, "Wrote %.2f km (%d records)", km, n));
             } catch (Exception e) {
                 appendLog("burst-future error: " + e);
+                toast("Write failed: " + e.getMessage());
             }
         }).start());
         testsBody.addView(burstFuture);
@@ -435,9 +443,16 @@ public final class MainActivity extends AppCompatActivity {
         totals.setLayoutParams(bp3);
         totals.setOnClickListener(v -> new Thread(() -> {
             try {
-                appendLog(Feeder.totals(this));
+                String text = Feeder.totals(this);
+                appendLog("24h totals | " + text.replace("\n", " | "));
+                runOnUiThread(() -> new AlertDialog.Builder(this)
+                        .setTitle("Last 24 hours")
+                        .setMessage(text)
+                        .setPositiveButton("OK", null)
+                        .show());
             } catch (Exception e) {
                 appendLog("totals error: " + e);
+                toast("Couldn't read totals: " + e.getMessage());
             }
         }).start());
         testsBody.addView(totals);
@@ -448,8 +463,10 @@ public final class MainActivity extends AppCompatActivity {
         clear.setOnClickListener(v -> new Thread(() -> {
             try {
                 appendLog(Feeder.clear(this));
+                toast("Cleared records from the last 24 h");
             } catch (Exception e) {
                 appendLog("clear error: " + e);
+                toast("Clear failed: " + e.getMessage());
             }
         }).start());
         testsBody.addView(clear);
@@ -458,10 +475,10 @@ public final class MainActivity extends AppCompatActivity {
         logView.setTextSize(11f);
         logView.setTextColor(getColor(R.color.text_muted));
         logView.setTypeface(Typeface.MONOSPACE);
-        logView.setMovementMethod(new ScrollingMovementMethod());
         logView.setPadding(dp(2), dp(10), dp(2), dp(2));
+        logView.setLineSpacing(0f, 1.15f);
         testsBody.addView(logView, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(140)));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         testsCard.addView(testsBody);
         root.addView(testsCard);
@@ -534,16 +551,22 @@ public final class MainActivity extends AppCompatActivity {
             progressBar.setProgress((int) Math.min(1000, 1000 * FeederService.writtenMeters / FeederService.targetMeters));
         }
         String status = FeederService.progressText;
-        if (active || FeederService.writtenMeters > 0) {
-            progressLabel.setText(String.format(Locale.US, "%.0f m / %.0f m written · %s",
-                    FeederService.writtenMeters, FeederService.targetMeters, status));
+        if ((active || FeederService.writtenMeters > 0) && !status.isEmpty()) {
+            progressLabel.setText(status);
         }
+    }
+
+    private void toast(String msg) {
+        runOnUiThread(() -> Toast.makeText(this, msg, Toast.LENGTH_SHORT).show());
     }
 
     private void appendLog(String line) {
         android.util.Log.i("StepForge", line);
         runOnUiThread(() -> {
-            if (logView != null) logView.append(line + "\n");
+            if (logView == null) return;
+            logLines.addLast(line);
+            while (logLines.size() > 40) logLines.removeFirst();
+            logView.setText(String.join("\n", logLines));
         });
     }
 

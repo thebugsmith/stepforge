@@ -25,6 +25,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Random;
 import java.util.Set;
 
@@ -150,9 +151,10 @@ final class Feeder {
         AggregationResult res = Kt.await(cont -> client(ctx).aggregate(req, cont));
         Long steps = res.get(StepsRecord.COUNT_TOTAL);
         Length dist = res.get(DistanceRecord.DISTANCE_TOTAL);
-        return "24h totals (all sources): steps=" + steps
-                + " distance=" + (dist == null ? "null" : String.format("%.1f m (%.3f km)", dist.getMeters(), dist.getKilometers()))
-                + " origins=" + res.getDataOrigins();
+        return String.format(Locale.US, "Steps: %s\nDistance: %s\nSources: %s",
+                steps == null ? "0" : String.format(Locale.US, "%,d", steps),
+                dist == null ? "0 m" : String.format(Locale.US, "%.3f km (%.1f m)", dist.getKilometers(), dist.getMeters()),
+                res.getDataOrigins());
     }
 
     static String permsSummary(Set<String> granted) {

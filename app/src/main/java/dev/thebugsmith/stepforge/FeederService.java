@@ -24,6 +24,8 @@ public final class FeederService extends Service {
     static volatile boolean active = false;
     static volatile double writtenMeters = 0;
     static volatile double targetMeters = 0;
+    static volatile long startedAtMs = 0;
+    static volatile long totalMs = 0;
 
     private static final String CHANNEL = "feeder";
     private static final int NOTIF_ID = 41;
@@ -33,6 +35,11 @@ public final class FeederService extends Service {
     @Override
     public IBinder onBind(Intent intent) {
         return null;
+    }
+
+    static String fmt(long ms) {
+        long s = Math.max(0, ms + 999) / 1000;
+        return String.format(Locale.US, "%d:%02d", s / 60, s % 60);
     }
 
     private void ensureChannel() {
@@ -63,7 +70,7 @@ public final class FeederService extends Service {
         if (ACTION_STOP.equals(action)) {
             running = false;
             active = false;
-            progressText = "Stopped";
+            progressText = "Stopped at " + Math.round(writtenMeters) + " m";
             stopForeground(STOP_FOREGROUND_REMOVE);
             stopSelf();
             return START_NOT_STICKY;
@@ -83,7 +90,10 @@ public final class FeederService extends Service {
         active = true;
         writtenMeters = 0;
         targetMeters = km * 1000.0;
-        progressText = "Starting…";
+        double mpm = Math.max(1.0, Feeder.metresPerMin(speed));
+        totalMs = Math.max(Feeder.BUCKET_MS, Math.round(targetMeters / mpm * 60000.0));
+        startedAtMs = System.currentTimeMillis();
+        progressText = "Starting · " + fmt(totalMs) + " total";
         Thread t = new Thread(() -> drip(km, speed), "feeder-drip");
         t.start();
         return START_NOT_STICKY;
@@ -96,7 +106,16 @@ public final class FeederService extends Service {
         try {
             while (running && written < targetMeters) {
                 long due = bucketStart + Feeder.BUCKET_MS;
+                long lastTick = 0;
                 while (running && System.currentTimeMillis() < due) {
+                    long now = System.currentTimeMillis();
+                    if (now - lastTick >= 1000) {
+                        lastTick = now;
+                        long remaining = Math.max(0, totalMs - (now - startedAtMs));
+                        progressText = String.format(Locale.US, "Feeding · %.0f / %.0f m · %s left",
+                                written, targetMeters, fmt(remaining));
+                        nm.notify(NOTIF_ID, notification(progressText));
+                    }
                     Thread.sleep(250);
                 }
                 if (!running) break;
@@ -106,11 +125,14 @@ public final class FeederService extends Service {
                 written += meters;
                 writtenMeters = written;
                 bucketStart = end;
-                progressText = String.format(Locale.US, "Feeding: %.0f / %.0f m written (%d records)", written, targetMeters, ids);
+                long remaining = Math.max(0, totalMs - (System.currentTimeMillis() - startedAtMs));
+                progressText = String.format(Locale.US, "Feeding · %.0f / %.0f m · %s left",
+                        written, targetMeters, fmt(remaining));
                 nm.notify(NOTIF_ID, notification(progressText));
             }
             if (written >= targetMeters) {
-                progressText = String.format(Locale.US, "Done: %.0f m written", written);
+                progressText = String.format(Locale.US, "Done · %.0f m written", written);
+                nm.notify(NOTIF_ID, notification(progressText));
             }
         } catch (Exception e) {
             progressText = "Error: " + e;
