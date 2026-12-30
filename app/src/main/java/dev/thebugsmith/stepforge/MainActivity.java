@@ -17,6 +17,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -24,8 +25,11 @@ import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
+import android.content.res.Configuration;
+
 import androidx.activity.ComponentActivity;
 import androidx.activity.result.ActivityResultLauncher;
+import androidx.appcompat.app.AppCompatActivity;
 import androidx.health.connect.client.HealthConnectClient;
 import androidx.health.connect.client.PermissionController;
 
@@ -34,7 +38,7 @@ import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
 
-public final class MainActivity extends ComponentActivity {
+public final class MainActivity extends AppCompatActivity {
     private TextView statusTitle;
     private TextView statusDetail;
     private View statusDot;
@@ -52,6 +56,7 @@ public final class MainActivity extends ComponentActivity {
     private LinearLayout testsBody;
     private TextView testsArrow;
     private ActivityResultLauncher<Set<String>> permLauncher;
+    private ImageButton themeBtn;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable progressTick = new Runnable() {
@@ -163,9 +168,18 @@ public final class MainActivity extends ComponentActivity {
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
         titleCol.setPadding(dp(14), 0, 0, 0);
+        titleCol.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         titleCol.addView(text("StepForge", 24f, R.color.text_primary, true));
         titleCol.addView(text("Synthetic walking for Health Connect", 13f, R.color.text_muted, false));
         header.addView(titleCol);
+
+        themeBtn = new ImageButton(this);
+        themeBtn.setBackgroundResource(R.drawable.bg_circle_soft);
+        themeBtn.setPadding(dp(9), dp(9), dp(9), dp(9));
+        themeBtn.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        themeBtn.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
+        themeBtn.setOnClickListener(v -> toggleTheme());
+        header.addView(themeBtn);
         root.addView(header);
 
         // Status card
@@ -479,6 +493,22 @@ public final class MainActivity extends ComponentActivity {
         statTime.setText(String.format(Locale.US, "%d:%02d", secs / 60, secs % 60));
     }
 
+    private boolean isNight() {
+        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private void updateThemeIcon() {
+        if (themeBtn == null) return;
+        boolean night = isNight();
+        themeBtn.setImageResource(night ? R.drawable.ic_theme_light : R.drawable.ic_theme_dark);
+        themeBtn.setContentDescription(night ? "Switch to light mode" : "Switch to dark mode");
+    }
+
+    private void toggleTheme() {
+        StepForgeApp.setThemeMode(this, isNight() ? StepForgeApp.THEME_LIGHT : StepForgeApp.THEME_DARK);
+    }
+
     private void startDrip() {
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -554,6 +584,7 @@ public final class MainActivity extends ComponentActivity {
         super.onResume();
         refreshStatus();
         updateStats();
+        updateThemeIcon();
         handler.post(progressTick);
     }
 
