@@ -22,6 +22,8 @@ public final class FeederService extends Service {
 
     static volatile String progressText = "";
     static volatile boolean active = false;
+    static volatile double writtenMeters = 0;
+    static volatile double targetMeters = 0;
 
     private static final String CHANNEL = "feeder";
     private static final int NOTIF_ID = 41;
@@ -46,7 +48,7 @@ public final class FeederService extends Service {
                 new Intent(this, FeederService.class).setAction(ACTION_STOP),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_menu_directions)
+                .setSmallIcon(R.drawable.ic_launcher_monochrome)
                 .setContentTitle("StepFeeder")
                 .setContentText(text)
                 .setContentIntent(open)
@@ -61,7 +63,7 @@ public final class FeederService extends Service {
         if (ACTION_STOP.equals(action)) {
             running = false;
             active = false;
-            progressText = "stopped";
+            progressText = "Stopped";
             stopForeground(STOP_FOREGROUND_REMOVE);
             stopSelf();
             return START_NOT_STICKY;
@@ -70,7 +72,7 @@ public final class FeederService extends Service {
         final double km = intent == null ? 1.0 : intent.getDoubleExtra(EXTRA_KM, 1.0);
         final double speed = intent == null ? 9.0 : intent.getDoubleExtra(EXTRA_SPEED, 9.0);
         if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(NOTIF_ID, notification("starting"), ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH);
+            startForeground(NOTIF_ID, notification("starting"), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         } else {
             startForeground(NOTIF_ID, notification("starting"));
         }
@@ -79,13 +81,15 @@ public final class FeederService extends Service {
         }
         running = true;
         active = true;
+        writtenMeters = 0;
+        targetMeters = km * 1000.0;
+        progressText = "Starting…";
         Thread t = new Thread(() -> drip(km, speed), "feeder-drip");
         t.start();
         return START_NOT_STICKY;
     }
 
     private void drip(double km, double speedKmh) {
-        final double targetMeters = km * 1000.0;
         double written = 0;
         long bucketStart = System.currentTimeMillis();
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
@@ -100,15 +104,16 @@ public final class FeederService extends Service {
                 int ids = Feeder.writeSpan(this, bucketStart, end, speedKmh);
                 double meters = Feeder.bucketMetres(end - bucketStart, speedKmh);
                 written += meters;
+                writtenMeters = written;
                 bucketStart = end;
-                progressText = String.format(Locale.US, "dripping: %.0f / %.0f m written (last %d records)", written, targetMeters, ids);
+                progressText = String.format(Locale.US, "Feeding: %.0f / %.0f m written (%d records)", written, targetMeters, ids);
                 nm.notify(NOTIF_ID, notification(progressText));
             }
             if (written >= targetMeters) {
-                progressText = String.format(Locale.US, "done: %.0f m written", written);
+                progressText = String.format(Locale.US, "Done: %.0f m written", written);
             }
         } catch (Exception e) {
-            progressText = "drip error: " + e;
+            progressText = "Error: " + e;
         } finally {
             running = false;
             active = false;
