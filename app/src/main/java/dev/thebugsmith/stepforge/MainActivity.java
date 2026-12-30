@@ -184,6 +184,9 @@ public final class MainActivity extends ComponentActivity {
         statusDetail = text("", 12f, R.color.text_muted, false);
         statusDetail.setPadding(0, dp(6), 0, 0);
         statusCard.addView(statusDetail);
+        TextView hint = text("Games read Health Connect through Google Fit. In the Google Fit app turn on \"Sync Fit with Health Connect\" once.", 11f, R.color.text_muted, false);
+        hint.setPadding(0, dp(8), 0, 0);
+        statusCard.addView(hint);
 
         LinearLayout statusBtns = new LinearLayout(this);
         statusBtns.setOrientation(LinearLayout.HORIZONTAL);
