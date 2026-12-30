@@ -308,7 +308,7 @@ public final class MainActivity extends ComponentActivity {
         addStat(stats, "DURATION", statTime);
         walkCard.addView(stats);
 
-        startBtn = button("Start feeding", R.drawable.bg_btn_primary, android.R.color.white, 54);
+        startBtn = button("Start feeding", R.drawable.bg_btn_primary, R.color.on_accent, 54);
         startBtn.setTextSize(16f);
         LinearLayout.LayoutParams sbp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(54));
