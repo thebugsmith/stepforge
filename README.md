@@ -58,6 +58,10 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 Or open the project in Android Studio and run it.
 
+## Download
+
+Signed APKs are published on the [Releases](https://github.com/thebugsmith/stepforge/releases) page.
+
 ## Usage
 
 1. Open the app and tap **Grant access** — Health Connect asks for read/write permission on steps and distance.

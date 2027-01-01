@@ -9,3 +9,8 @@ local.properties
 
 # working notes
 NOTES.md
+
+# release signing
+keystore.properties
+*.jks
+*.keystore
