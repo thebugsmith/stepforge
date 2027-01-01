@@ -57,8 +57,8 @@ public final class MainActivity extends AppCompatActivity {
     private TextView progressLabel;
     private TextView logView;
     private final ArrayDeque<String> logLines = new ArrayDeque<>();
-    private LinearLayout testsBody;
-    private TextView testsArrow;
+    private boolean pendingStart = false;
+    private long pendingStartAt = 0;
     private ActivityResultLauncher<Set<String>> permLauncher;
     private ImageButton themeBtn;
 
@@ -335,11 +335,33 @@ public final class MainActivity extends AppCompatActivity {
         startBtn.setOnClickListener(v -> {
             if (FeederService.active) {
                 startService(new Intent(this, FeederService.class).setAction(FeederService.ACTION_STOP));
-            } else {
+            } else if (!pendingStart) {
                 startDrip();
             }
         });
         walkCard.addView(startBtn);
+
+        Button burst = button("Burst write", R.drawable.bg_btn_ghost, R.color.accent_dark, 42);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
+        blp.topMargin = dp(10);
+        burst.setLayoutParams(blp);
+        burst.setOnClickListener(v -> new Thread(() -> {
+            double km = kmKm();
+            double speed = speedKmh();
+            long dur = Math.round(km / speed * 3600_000.0);
+            long end = System.currentTimeMillis();
+            try {
+                int n = Feeder.writeSpan(this, end - dur, end, speed);
+                appendLog(String.format(Locale.US,
+                        "burst: %.2f km @ %.1f km/h over %d min -> %d records inserted", km, speed, dur / 60000, n));
+                toast(String.format(Locale.US, "Wrote %.2f km (%d records)", km, n));
+            } catch (Exception e) {
+                appendLog("burst error: " + e);
+                toast("Write failed: " + e.getMessage());
+            }
+        }).start());
+        walkCard.addView(burst);
 
         progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progressBar.setMax(1000);
@@ -370,55 +392,15 @@ public final class MainActivity extends AppCompatActivity {
             }
         });
 
-        // Test tools card
-        LinearLayout testsCard = card();
-        LinearLayout testsHeader = new LinearLayout(this);
-        testsHeader.setOrientation(LinearLayout.HORIZONTAL);
-        testsHeader.setGravity(Gravity.CENTER_VERTICAL);
-        TextView testsTitle = text("Test tools", 15f, R.color.text_primary, true);
-        testsTitle.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        testsHeader.addView(testsTitle);
-        testsArrow = text("Show", 12f, R.color.accent, true);
-        testsHeader.addView(testsArrow);
-        testsHeader.setOnClickListener(v -> {
-            boolean show = testsBody.getVisibility() != View.VISIBLE;
-            testsBody.setVisibility(show ? View.VISIBLE : View.GONE);
-            testsArrow.setText(show ? "Hide" : "Show");
-        });
-        testsCard.addView(testsHeader);
-
-        testsBody = new LinearLayout(this);
-        testsBody.setOrientation(LinearLayout.VERTICAL);
-        testsBody.setVisibility(View.GONE);
-        testsBody.setPadding(0, dp(12), 0, 0);
-
-        Button burstPast = button("Burst write (backdated)", R.drawable.bg_btn_ghost, R.color.accent_dark, 42);
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
-        bp.bottomMargin = dp(8);
-        burstPast.setLayoutParams(bp);
-        burstPast.setOnClickListener(v -> new Thread(() -> {
-            double km = kmKm();
-            double speed = speedKmh();
-            long dur = Math.round(km / speed * 3600_000.0);
-            long end = System.currentTimeMillis();
-            try {
-                int n = Feeder.writeSpan(this, end - dur, end, speed);
-                appendLog(String.format(Locale.US,
-                        "burst-past: %.2f km @ %.1f km/h over %d min -> %d records inserted", km, speed, dur / 60000, n));
-                toast(String.format(Locale.US, "Wrote %.2f km (%d records)", km, n));
-            } catch (Exception e) {
-                appendLog("burst-past error: " + e);
-                toast("Write failed: " + e.getMessage());
-            }
-        }).start());
-        testsBody.addView(burstPast);
+        LinearLayout toolsRow = new LinearLayout(this);
+        toolsRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams trlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        trlp.bottomMargin = dp(14);
+        toolsRow.setLayoutParams(trlp);
 
         Button totals = button("Read 24 h totals", R.drawable.bg_btn_ghost, R.color.accent_dark, 42);
-        LinearLayout.LayoutParams bp3 = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
-        bp3.bottomMargin = dp(8);
-        totals.setLayoutParams(bp3);
+        totals.setLayoutParams(new LinearLayout.LayoutParams(0, dp(42), 1f));
         totals.setOnClickListener(v -> new Thread(() -> {
             try {
                 String text = Feeder.totals(this);
@@ -433,11 +415,12 @@ public final class MainActivity extends AppCompatActivity {
                 toast("Couldn't read totals: " + e.getMessage());
             }
         }).start());
-        testsBody.addView(totals);
+        toolsRow.addView(totals);
+        View toolsGap = new View(this);
+        toolsRow.addView(toolsGap, new LinearLayout.LayoutParams(dp(10), dp(1)));
 
-        Button clear = button("Clear my records (last 24 h)", R.drawable.bg_btn_ghost, R.color.danger, 42);
-        clear.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(42)));
+        Button clear = button("Clear records", R.drawable.bg_btn_ghost, R.color.danger, 42);
+        clear.setLayoutParams(new LinearLayout.LayoutParams(0, dp(42), 1f));
         clear.setOnClickListener(v -> new Thread(() -> {
             try {
                 appendLog(Feeder.clear(this));
@@ -447,12 +430,13 @@ public final class MainActivity extends AppCompatActivity {
                 toast("Clear failed: " + e.getMessage());
             }
         }).start());
-        testsBody.addView(clear);
+        toolsRow.addView(clear);
+        root.addView(toolsRow);
 
         TextView tip = text("Live drip stamps every 30 s bucket with the current time. Burst backdates the whole span, so a reader app ignores anything older than its last sync. After feeding, open Google Fit once so it syncs Health Connect data before the reading app syncs.", 11f, R.color.text_muted, false);
-        tip.setPadding(0, dp(10), 0, dp(2));
+        tip.setPadding(0, 0, 0, dp(2));
         tip.setLineSpacing(0f, 1.1f);
-        testsBody.addView(tip);
+        root.addView(tip);
 
         logView = new TextView(this);
         logView.setTextSize(11f);
@@ -460,11 +444,8 @@ public final class MainActivity extends AppCompatActivity {
         logView.setTypeface(Typeface.MONOSPACE);
         logView.setPadding(dp(2), dp(10), dp(2), dp(2));
         logView.setLineSpacing(0f, 1.15f);
-        testsBody.addView(logView, new LinearLayout.LayoutParams(
+        root.addView(logView, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        testsCard.addView(testsBody);
-        root.addView(testsCard);
 
         setContentView(scroll);
         updateStats();
@@ -489,7 +470,7 @@ public final class MainActivity extends AppCompatActivity {
         speedValue.setText(String.format(Locale.US, "%.1f km/h", speed));
         statSteps.setText(String.format(Locale.US, "%.0f", Feeder.stepsPerMin(speed)));
         statMetres.setText(String.format(Locale.US, "%.0f", Feeder.metresPerMin(speed)));
-        long secs = Math.round(km / speed * 3600.0);
+        long secs = Math.max(30, Math.round(km / speed * 3600.0));
         statTime.setText(String.format(Locale.US, "%d:%02d", secs / 60, secs % 60));
     }
 
@@ -518,18 +499,31 @@ public final class MainActivity extends AppCompatActivity {
                 .setAction(FeederService.ACTION_START)
                 .putExtra(FeederService.EXTRA_KM, kmKm())
                 .putExtra(FeederService.EXTRA_SPEED, speedKmh());
+        pendingStart = true;
+        pendingStartAt = System.currentTimeMillis();
         startForegroundService(i);
         appendLog("drip started");
+        updateProgressUi();
         handler.postDelayed(this::updateProgressUi, 200);
     }
 
     private void updateProgressUi() {
         boolean active = FeederService.active;
-        startBtn.setText(active ? "Stop feeding" : "Start feeding");
+        if (active) {
+            pendingStart = false;
+        } else if (pendingStart && System.currentTimeMillis() - pendingStartAt > 10000) {
+            pendingStart = false;
+        }
+        boolean showProgress = active || pendingStart || FeederService.writtenMeters > 0;
+        startBtn.setText(active ? "Stop feeding" : (pendingStart ? "Starting…" : "Start feeding"));
         startBtn.setBackgroundResource(active ? R.drawable.bg_btn_danger : R.drawable.bg_btn_primary);
-        boolean showProgress = active || FeederService.writtenMeters > 0;
         progressBar.setVisibility(showProgress ? View.VISIBLE : View.GONE);
         progressLabel.setVisibility(showProgress ? View.VISIBLE : View.GONE);
+        if (pendingStart && !active) {
+            progressBar.setProgress(0);
+            progressLabel.setText("Starting…");
+            return;
+        }
         if (FeederService.targetMeters > 0) {
             progressBar.setProgress((int) Math.min(1000, 1000 * FeederService.writtenMeters / FeederService.targetMeters));
         }

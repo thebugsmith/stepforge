@@ -66,7 +66,8 @@ Signed APKs are published on the [Releases](https://github.com/thebugsmith/stepf
 
 1. Open the app and tap **Grant access** — Health Connect asks for read/write permission on steps and distance.
 2. Set a **distance** (1 / 3 / 5 / 10 km presets or type a value), pick a **speed** on the slider and check the computed steps/min, metres/min and duration.
-3. Tap **Start feeding** for the live drip, or open **Test tools** for burst writes, 24-hour totals and clearing your records.
+3. Tap **Start feeding** for the live drip. **Burst write** sits right below it and writes the whole span backdated in one shot.
+4. The two half-width buttons under the card read 24-hour totals and clear the app's own records.
 
 ### Using it with Google Fit
 

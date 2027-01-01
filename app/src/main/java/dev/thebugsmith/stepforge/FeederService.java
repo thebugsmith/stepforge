@@ -94,40 +94,44 @@ public final class FeederService extends Service {
         totalMs = Math.max(Feeder.BUCKET_MS, Math.round(targetMeters / mpm * 60000.0));
         startedAtMs = System.currentTimeMillis();
         progressText = "Starting · " + fmt(totalMs) + " total";
-        Thread t = new Thread(() -> drip(km, speed), "feeder-drip");
+        Thread t = new Thread(() -> drip(speed), "feeder-drip");
         t.start();
         return START_NOT_STICKY;
     }
 
-    private void drip(double km, double speedKmh) {
+    private void drip(double speedKmh) {
         double written = 0;
-        long bucketStart = System.currentTimeMillis();
+        long finishAt = startedAtMs + totalMs;
+        long bucketStart = startedAtMs;
+        long lastNotify = 0;
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         try {
             while (running && written < targetMeters) {
-                long due = bucketStart + Feeder.BUCKET_MS;
-                long lastTick = 0;
-                while (running && System.currentTimeMillis() < due) {
+                long scheduledEnd = Math.min(bucketStart + Feeder.BUCKET_MS, finishAt);
+                while (running && System.currentTimeMillis() < scheduledEnd) {
                     long now = System.currentTimeMillis();
-                    if (now - lastTick >= 1000) {
-                        lastTick = now;
-                        long remaining = Math.max(0, totalMs - (now - startedAtMs));
+                    if (now - lastNotify >= 500) {
+                        lastNotify = now;
+                        long remaining = Math.max(0, finishAt - now);
                         progressText = String.format(Locale.US, "Feeding · %.0f / %.0f m · %s left",
                                 written, targetMeters, fmt(remaining));
                         nm.notify(NOTIF_ID, notification(progressText));
                     }
-                    Thread.sleep(250);
+                    Thread.sleep(200);
                 }
                 if (!running) break;
-                long end = Math.min(System.currentTimeMillis(), due + 2000);
-                int ids = Feeder.writeSpan(this, bucketStart, end, speedKmh);
-                double meters = Feeder.bucketMetres(end - bucketStart, speedKmh);
-                written += meters;
+                long end = Math.min(System.currentTimeMillis(), scheduledEnd + 1500);
+                boolean last = scheduledEnd >= finishAt;
+                double override = last ? Math.max(0, targetMeters - written) : -1;
+                double metres = Feeder.writeBucket(this, bucketStart, end, speedKmh, override);
+                written += metres;
                 writtenMeters = written;
                 bucketStart = end;
-                long remaining = Math.max(0, totalMs - (System.currentTimeMillis() - startedAtMs));
+                long now = System.currentTimeMillis();
+                long remaining = Math.max(0, finishAt - now);
                 progressText = String.format(Locale.US, "Feeding · %.0f / %.0f m · %s left",
                         written, targetMeters, fmt(remaining));
+                lastNotify = now;
                 nm.notify(NOTIF_ID, notification(progressText));
             }
             if (written >= targetMeters) {

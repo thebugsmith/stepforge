@@ -100,6 +100,17 @@ final class Feeder {
         return Math.max(0, centi) / 100.0;
     }
 
+    private static List<Record> bucketRecords(long t, long e, long steps, double metres) {
+        List<Record> out = new ArrayList<>();
+        ZoneOffset zs = ZoneId.systemDefault().getRules().getOffset(Instant.ofEpochMilli(t));
+        ZoneOffset ze = ZoneId.systemDefault().getRules().getOffset(Instant.ofEpochMilli(e));
+        Instant is = Instant.ofEpochMilli(t);
+        Instant ie = Instant.ofEpochMilli(e);
+        out.add(new StepsRecord(is, zs, ie, ze, steps, Metadata.autoRecorded(device())));
+        out.add(new DistanceRecord(is, zs, ie, ze, Length.meters(metres), Metadata.autoRecorded(device())));
+        return out;
+    }
+
     /** Builds step + distance records for every 30 s bucket covering [startMs, endMs]. */
     static List<Record> buildRecords(long startMs, long endMs, double speedKmh) {
         List<Record> out = new ArrayList<>();
@@ -107,17 +118,33 @@ final class Feeder {
         while (t < endMs) {
             long e = Math.min(t + BUCKET_MS, endMs);
             long dur = e - t;
-            ZoneOffset zs = ZoneId.systemDefault().getRules().getOffset(Instant.ofEpochMilli(t));
-            ZoneOffset ze = ZoneId.systemDefault().getRules().getOffset(Instant.ofEpochMilli(e));
-            Instant is = Instant.ofEpochMilli(t);
-            Instant ie = Instant.ofEpochMilli(e);
-            long steps = bucketSteps(dur, speedKmh);
-            double metres = bucketMetres(dur, speedKmh);
-            out.add(new StepsRecord(is, zs, ie, ze, steps, Metadata.autoRecorded(device())));
-            out.add(new DistanceRecord(is, zs, ie, ze, Length.meters(metres), Metadata.autoRecorded(device())));
+            out.addAll(bucketRecords(t, e, bucketSteps(dur, speedKmh), bucketMetres(dur, speedKmh)));
             t = e;
         }
         return out;
+    }
+
+    /**
+     * Writes one bucket [startMs, endMs]. A non-negative overrideMetres uses that exact
+     * distance; otherwise speed + noise decide it. Returns the distance written in metres.
+     */
+    static double writeBucket(Context ctx, long startMs, long endMs, double speedKmh, double overrideMetres) throws Exception {
+        long dur = endMs - startMs;
+        double minutes = dur / 60000.0;
+        double metres;
+        long steps;
+        if (overrideMetres >= 0) {
+            metres = overrideMetres;
+            double ideal = metresPerMin(speedKmh) * minutes;
+            double ratio = ideal > 0.001 ? metres / ideal : 1.0;
+            steps = Math.max(0, Math.round(stepsPerMin(speedKmh) * minutes * ratio));
+        } else {
+            metres = bucketMetres(dur, speedKmh);
+            steps = bucketSteps(dur, speedKmh);
+        }
+        List<Record> records = bucketRecords(startMs, endMs, steps, metres);
+        Kt.await(cont -> client(ctx).insertRecords(records, cont));
+        return metres;
     }
 
     /** Writes records for [startMs, endMs] and returns the number of record ids created. */
