@@ -414,28 +414,6 @@ public final class MainActivity extends AppCompatActivity {
         }).start());
         testsBody.addView(burstPast);
 
-        Button burstFuture = button("Burst write (forward-dated)", R.drawable.bg_btn_ghost, R.color.accent_dark, 42);
-        LinearLayout.LayoutParams bp2 = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
-        bp2.bottomMargin = dp(8);
-        burstFuture.setLayoutParams(bp2);
-        burstFuture.setOnClickListener(v -> new Thread(() -> {
-            double km = kmKm();
-            double speed = speedKmh();
-            long dur = Math.round(km / speed * 3600_000.0);
-            long start = System.currentTimeMillis();
-            try {
-                int n = Feeder.writeSpan(this, start, start + dur, speed);
-                appendLog(String.format(Locale.US,
-                        "burst-future: %.2f km @ %.1f km/h over %d min -> %d records inserted", km, speed, dur / 60000, n));
-                toast(String.format(Locale.US, "Wrote %.2f km (%d records)", km, n));
-            } catch (Exception e) {
-                appendLog("burst-future error: " + e);
-                toast("Write failed: " + e.getMessage());
-            }
-        }).start());
-        testsBody.addView(burstFuture);
-
         Button totals = button("Read 24 h totals", R.drawable.bg_btn_ghost, R.color.accent_dark, 42);
         LinearLayout.LayoutParams bp3 = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
@@ -470,6 +448,11 @@ public final class MainActivity extends AppCompatActivity {
             }
         }).start());
         testsBody.addView(clear);
+
+        TextView tip = text("Live drip stamps every 30 s bucket with the current time. Burst backdates the whole span, so a reader app ignores anything older than its last sync. After feeding, open Google Fit once so it syncs Health Connect data before the reading app syncs.", 11f, R.color.text_muted, false);
+        tip.setPadding(0, dp(10), 0, dp(2));
+        tip.setLineSpacing(0f, 1.1f);
+        testsBody.addView(tip);
 
         logView = new TextView(this);
         logView.setTextSize(11f);

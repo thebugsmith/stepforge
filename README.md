@@ -12,7 +12,7 @@ No account, no network permission, no ads. Everything stays on the device.
 
 - Writes **steps and distance** together with a consistent cadence and pace (see [How it works](#how-it-works))
 - **Live drip** mode: a foreground service writes one 30-second bucket every 30 seconds until the target distance is reached, so data arrives in real time
-- **Burst** writes: fill a past or forward-dated window in one shot
+- **Burst** write: backdates a window ending now, in one shot
 - Reads back 24-hour totals and clears the app's own records (useful between tests)
 - System-aware **dark mode** with a one-tap toggle in the header
 - Records are written with `Metadata.autoRecorded(...)` and a phone `Device`, so they are not flagged as manual entries
@@ -34,6 +34,13 @@ Every bucket is inserted as:
 `device` is a `Device(Device.TYPE_PHONE, Build.MANUFACTURER, Build.MODEL)`. Health Connect assigns the app itself as the data origin, and the app can only read or delete records it wrote.
 
 The **live drip** runs in a `dataSync` foreground service: it waits for each 30-second window to elapse, inserts that bucket, updates the notification and progress bar, and stops at the configured distance or when stopped.
+
+### Timing notes
+
+- Health Connect rejects records whose start time is in the future, so a feed can only be written up to "now".
+- Readers of step history usually keep a last-sync timestamp and only read records newer than it. The live drip writes every bucket at the current time, so it is always inside that window. A backdated burst is only seen for the part of its span that is newer than the reader's last sync.
+- The Google Fit app imports Health Connect records; opening it once after feeding and before the reading app syncs makes sure the data is already there.
+- Keep tests within realistic limits: about 40 km per rolling 24 hours is the most that gets credited in most trackers.
 
 ## Requirements
 
