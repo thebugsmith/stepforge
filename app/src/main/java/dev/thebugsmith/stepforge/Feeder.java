@@ -151,10 +151,22 @@ final class Feeder {
         AggregationResult res = Kt.await(cont -> client(ctx).aggregate(req, cont));
         Long steps = res.get(StepsRecord.COUNT_TOTAL);
         Length dist = res.get(DistanceRecord.DISTANCE_TOTAL);
-        return String.format(Locale.US, "Steps: %s\nDistance: %s\nSources: %s",
+        StringBuilder sources = new StringBuilder();
+        for (androidx.health.connect.client.records.metadata.DataOrigin o : res.getDataOrigins()) {
+            String p = o.getPackageName();
+            String label;
+            if (p.equals("dev.thebugsmith.stepforge")) label = "StepForge";
+            else if (p.contains("fitness")) label = "Google Fit";
+            else if (p.startsWith("com.android.healthconnect.phone")) label = "On-device";
+            else if (p.equals("android")) label = "Android";
+            else label = p;
+            if (sources.length() > 0) sources.append(", ");
+            sources.append(label);
+        }
+        return String.format(Locale.US, "Steps: %s\nDistance: %s\n\nSources: %s",
                 steps == null ? "0" : String.format(Locale.US, "%,d", steps),
-                dist == null ? "0 m" : String.format(Locale.US, "%.3f km (%.1f m)", dist.getKilometers(), dist.getMeters()),
-                res.getDataOrigins());
+                dist == null ? "0 m" : String.format(Locale.US, "%.3f km (%,.1f m)", dist.getKilometers(), dist.getMeters()),
+                sources.length() == 0 ? "none" : sources);
     }
 
     static String permsSummary(Set<String> granted) {
